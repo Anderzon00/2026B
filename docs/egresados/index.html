@@ -1,0 +1,406 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>WhatsApp con Dictado de Voz</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px;
+    font-family: Arial, sans-serif;
+    background: #f0f2f5;
+}
+
+.container {
+    max-width: 550px;
+    margin: 30px auto;
+    padding: 25px;
+    background: white;
+    border-radius: 15px;
+    box-shadow: 0 4px 20px rgba(0,0,0,.08);
+}
+
+h2 {
+    text-align: center;
+    color: #128c4a;
+}
+
+label {
+    display: block;
+    margin: 17px 0 7px;
+    font-weight: bold;
+}
+
+input, textarea, select {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-size: 16px;
+    outline: none;
+}
+
+input:focus, textarea:focus, select:focus {
+    border-color: #25D366;
+}
+
+textarea {
+    resize: vertical;
+    min-height: 180px;
+    font-family: Arial, sans-serif;
+    line-height: 1.6;
+}
+
+.grupo {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.grupo input {
+    flex: 1;
+    min-width: 0;
+}
+
+.btn-mic {
+    width: 55px;
+    min-width: 55px;
+    padding: 10px;
+    margin: 0;
+    background: #444;
+    font-size: 20px;
+}
+
+.btn-mic:hover {
+    background: #222;
+}
+
+.btn-mic.activo {
+    background: #e53935;
+    animation: pulso 1s infinite;
+}
+
+@keyframes pulso {
+    50% {
+        opacity: .55;
+    }
+}
+
+.btn-generar {
+    width: 100%;
+    padding: 16px;
+    margin-top: 22px;
+    border: none;
+    border-radius: 8px;
+    background: #25D366;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.btn-generar:hover {
+    background: #128c4a;
+}
+
+.estado {
+    font-size: 13px;
+    color: #777;
+    margin-top: 8px;
+    min-height: 18px;
+}
+
+.info {
+    text-align: center;
+    font-size: 12px;
+    color: #777;
+    margin-top: 18px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>WhatsApp Voice Generator</h2>
+
+    <label>Código de país</label>
+
+    <select id="pais">
+        <option value="57">Colombia (+57)</option>
+        <option value="52">México (+52)</option>
+        <option value="54">Argentina (+54)</option>
+        <option value="34">España (+34)</option>
+        <option value="1">Estados Unidos (+1)</option>
+        <option value="51">Perú (+51)</option>
+        <option value="56">Chile (+56)</option>
+        <option value="593">Ecuador (+593)</option>
+        <option value="58">Venezuela (+58)</option>
+        <option value="55">Brasil (+55)</option>
+    </select>
+
+    <label>Número de WhatsApp</label>
+
+    <div class="grupo">
+
+        <input
+            type="tel"
+            id="numero"
+            placeholder="3001234567"
+            autocomplete="tel"
+        >
+
+        <button
+            type="button"
+            class="btn-mic"
+            id="micNumero"
+            onclick="dictar('numero')"
+            title="Dictar número"
+        >🎤</button>
+
+    </div>
+
+    <div class="estado" id="estadoNumero">
+        Puedes escribir o dictar el número.
+    </div>
+
+    <label>Mensaje de WhatsApp</label>
+
+    <div class="grupo" style="align-items:flex-start">
+
+        <textarea
+            id="mensaje"
+            placeholder="Escribe o dicta tu mensaje aquí..."
+        ></textarea>
+
+        <button
+            type="button"
+            class="btn-mic"
+            id="micMensaje"
+            onclick="dictar('mensaje')"
+            title="Dictar mensaje"
+        >🎤</button>
+
+    </div>
+
+    <div class="estado" id="estadoMensaje">
+        Pulsa el micrófono para comenzar a dictar.
+    </div>
+
+    <button
+        type="button"
+        class="btn-generar"
+        onclick="generarEnlace()"
+    >
+        GENERAR Y ABRIR WHATSAPP
+    </button>
+
+    <p class="info">
+        Dictado por voz mediante el reconocimiento de voz
+        del navegador. Se recomienda utilizar Chrome
+        y permitir el acceso al micrófono.
+    </p>
+
+</div>
+
+<script>
+
+const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+let reconocimiento = null;
+let campoActivo = null;
+let dictadoBase = "";
+let ultimaFrase = "";
+let finalDictado = "";
+let temporalDictado = "";
+
+function dictar(campo) {
+
+    if (!SpeechRecognition) {
+        alert(
+            "Tu navegador no admite reconocimiento de voz. " +
+            "Prueba con Google Chrome."
+        );
+        return;
+    }
+
+    // Si se pulsa el micrófono activo, detener
+    if (reconocimiento && campoActivo === campo) {
+        reconocimiento.stop();
+        return;
+    }
+
+    // Detener otro dictado si está activo
+    if (reconocimiento) {
+        reconocimiento.stop();
+    }
+
+    campoActivo = campo;
+
+    const elemento = document.getElementById(campo);
+
+    dictadoBase = elemento.value;
+    ultimaFrase = "";
+    finalDictado = "";
+    temporalDictado = "";
+
+    reconocimiento = new SpeechRecognition();
+
+    reconocimiento.lang = "es-CO";
+    reconocimiento.continuous = true;
+    reconocimiento.interimResults = true;
+    reconocimiento.maxAlternatives = 1;
+
+    const boton = document.getElementById(
+        campo === "numero" ? "micNumero" : "micMensaje"
+    );
+
+    const estado = document.getElementById(
+        campo === "numero" ? "estadoNumero" : "estadoMensaje"
+    );
+
+    boton.classList.add("activo");
+    boton.textContent = "⏹";
+
+    estado.textContent = "🎙 Escuchando...";
+
+    reconocimiento.onresult = function(event) {
+
+        let textoFinal = "";
+        let textoTemporal = "";
+
+        for (
+            let i = event.resultIndex;
+            i < event.results.length;
+            i++
+        ) {
+
+            const transcripcion =
+                event.results[i][0].transcript;
+
+            if (event.results[i].isFinal) {
+                textoFinal += transcripcion;
+            } else {
+                textoTemporal += transcripcion;
+            }
+        }
+
+        if (textoFinal) {
+
+            finalDictado += textoFinal;
+
+            if (campo === "numero") {
+                finalDictado = finalDictado.replace(/\D/g, "");
+            }
+
+        }
+
+        temporalDictado = textoTemporal;
+
+        let resultado = dictadoBase + finalDictado;
+
+        if (campo === "numero") {
+            resultado = resultado.replace(/\D/g, "");
+            elemento.value = resultado;
+        } else {
+            elemento.value =
+                resultado +
+                (temporalDictado ? " " + temporalDictado : "");
+        }
+
+        estado.textContent = "🎙 Dictando...";
+    };
+
+    reconocimiento.onerror = function(event) {
+
+        if (event.error === "not-allowed") {
+            estado.textContent = "Permite el acceso al micrófono.";
+        } else if (event.error !== "no-speech" &&
+                   event.error !== "aborted") {
+            estado.textContent = "Error de reconocimiento: " + event.error;
+        }
+
+    };
+
+    reconocimiento.onend = function() {
+
+        boton.classList.remove("activo");
+        boton.textContent = "🎤";
+
+        if (campo === "mensaje" && temporalDictado) {
+            elemento.value =
+                dictadoBase + finalDictado;
+        }
+
+        if (!estado.textContent.includes("Permite") &&
+            !estado.textContent.includes("Error")) {
+            estado.textContent = "Dictado finalizado.";
+        }
+
+        reconocimiento = null;
+        campoActivo = null;
+
+    };
+
+    try {
+        reconocimiento.start();
+    } catch(error) {
+        estado.textContent = "No se pudo iniciar el micrófono.";
+        boton.classList.remove("activo");
+        boton.textContent = "🎤";
+        reconocimiento = null;
+        campoActivo = null;
+    }
+
+}
+
+function generarEnlace() {
+
+    const pais = document.getElementById("pais").value;
+
+    let numero = document.getElementById("numero").value;
+
+    const mensaje = document.getElementById("mensaje").value;
+
+    numero = numero.replace(/\D/g, "").replace(/^0+/, "");
+
+    if (!numero) {
+        alert("Introduce o dicta un número de WhatsApp.");
+        return;
+    }
+
+    if (!mensaje.trim()) {
+        alert("Escribe o dicta un mensaje.");
+        return;
+    }
+
+    const numeroCompleto = pais + numero;
+
+    const textoCodificado = encodeURIComponent(mensaje);
+
+    const enlace =
+        "https://web.whatsapp.com/send?phone=" +
+        numeroCompleto +
+        "&text=" +
+        textoCodificado;
+
+    window.open(enlace, "_blank");
+
+}
+
+</script>
+
+</body>
+</html>
